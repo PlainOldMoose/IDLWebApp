@@ -33,8 +33,10 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // SecurityConfig's rule order is the whole authorisation model, so these pin down who gets through to what
@@ -85,6 +87,22 @@ class SecurityConfigTest {
     }
 
     @Test
+    void otherSitesCanReadTheApi() throws Exception {
+        mvc.perform(get("/api/seasons").header("Origin", "https://example.org"))
+                .andExpect(header().string("Access-Control-Allow-Origin", "*"));
+        mvc.perform(options("/api/seasons").header("Origin", "https://example.org")
+                .header("Access-Control-Request-Method", "GET")
+                .header("Access-Control-Request-Headers", "content-type"))
+                .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin", "*"));
+    }
+
+    @Test
+    void otherSitesCantPreflightAWrite() throws Exception {
+        mvc.perform(options("/api/seasons").header("Origin", "https://example.org")
+                .header("Access-Control-Request-Method", "POST")).andExpect(status().isForbidden());
+    }
+
+    @Test
     void signedOutVisitorCantWrite() throws Exception {
         mvc.perform(delete("/api/inhouses/1").with(csrf())).andExpect(status().isForbidden());
     }
@@ -92,6 +110,17 @@ class SecurityConfigTest {
     @Test
     void playerCanUseInhouses() throws Exception {
         mvc.perform(delete("/api/inhouses/1").with(PLAYER).with(csrf())).andExpect(status().isNoContent());
+    }
+
+    // Behind nginx the backend sees plain http, but the browser's Origin is https
+    @Test
+    void ownSiteCanStillWriteBehindTheProxy() throws Exception {
+        mvc.perform(delete("/api/inhouses/1").with(PLAYER).with(csrf())
+                .header("Origin", "https://idl-uk.com")
+                .with(request -> {
+                    request.setServerName("idl-uk.com");
+                    return request;
+                })).andExpect(status().isNoContent());
     }
 
     @Test
