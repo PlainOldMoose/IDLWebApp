@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.core.Authentication;
@@ -20,9 +21,13 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.authentication.logout.LogoutFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.List;
 
 @Configuration
 @EnableWebSecurity
@@ -58,6 +63,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/**").hasRole(ADMIN)
                         .requestMatchers("/auth/**").permitAll()
                         .anyRequest().authenticated())
+                // Public reads are callable from other sites; see corsConfigurationSource
+                .cors(Customizer.withDefaults())
                 // Sets a readable XSRF-TOKEN cookie; the frontend echoes it back as an X-XSRF-TOKEN header on writes
                 .csrf(csrf -> csrf.spa())
                 .logout(logout -> logout.logoutUrl("/auth/logout")
@@ -68,6 +75,18 @@ public class SecurityConfig {
                 .requestCache(cache -> cache.disable())
                 .addFilterBefore(currentRoles(playerService), LogoutFilter.class)
                 .build();
+    }
+
+    // Any site may read the public API from a browser. No credentials, so the session cookie is never sent
+    // cross-origin and other sites only see what an anonymous visitor sees. Writes stay same-origin
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration config = new CorsConfiguration();
+        config.setAllowedOrigins(List.of("*"));
+        config.setAllowedMethods(List.of("GET"));
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/**", config);
+        return source;
     }
 
     // Roles come from the player row on every request, not from sign-in, so admin is granted or revoked straight away

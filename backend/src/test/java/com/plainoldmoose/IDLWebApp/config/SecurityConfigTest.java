@@ -33,8 +33,10 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // SecurityConfig's rule order is the whole authorisation model, so these pin down who gets through to what
@@ -82,6 +84,15 @@ class SecurityConfigTest {
     @Test
     void anyoneCanRead() throws Exception {
         mvc.perform(get("/api/seasons")).andExpect(status().isOk());
+    }
+
+    @Test
+    void otherSitesCanReadTheApi() throws Exception {
+        mvc.perform(get("/api/seasons").header("Origin", "https://example.org"))
+                .andExpect(header().string("Access-Control-Allow-Origin", "*"));
+        mvc.perform(options("/api/seasons").header("Origin", "https://example.org")
+                .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin", "*"));
     }
 
     @Test
