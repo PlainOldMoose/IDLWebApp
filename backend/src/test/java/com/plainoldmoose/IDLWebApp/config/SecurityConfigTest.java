@@ -91,8 +91,15 @@ class SecurityConfigTest {
         mvc.perform(get("/api/seasons").header("Origin", "https://example.org"))
                 .andExpect(header().string("Access-Control-Allow-Origin", "*"));
         mvc.perform(options("/api/seasons").header("Origin", "https://example.org")
-                .header("Access-Control-Request-Method", "GET"))
+                .header("Access-Control-Request-Method", "GET")
+                .header("Access-Control-Request-Headers", "content-type"))
                 .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin", "*"));
+    }
+
+    @Test
+    void otherSitesCantPreflightAWrite() throws Exception {
+        mvc.perform(options("/api/seasons").header("Origin", "https://example.org")
+                .header("Access-Control-Request-Method", "POST")).andExpect(status().isForbidden());
     }
 
     @Test
@@ -103,6 +110,17 @@ class SecurityConfigTest {
     @Test
     void playerCanUseInhouses() throws Exception {
         mvc.perform(delete("/api/inhouses/1").with(PLAYER).with(csrf())).andExpect(status().isNoContent());
+    }
+
+    // Behind nginx the backend sees plain http, but the browser's Origin is https
+    @Test
+    void ownSiteCanStillWriteBehindTheProxy() throws Exception {
+        mvc.perform(delete("/api/inhouses/1").with(PLAYER).with(csrf())
+                .header("Origin", "https://idl-uk.com")
+                .with(request -> {
+                    request.setServerName("idl-uk.com");
+                    return request;
+                })).andExpect(status().isNoContent());
     }
 
     @Test

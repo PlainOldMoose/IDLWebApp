@@ -23,7 +23,7 @@ import org.springframework.security.web.authentication.logout.HttpStatusReturnin
 import org.springframework.security.web.authentication.logout.LogoutFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
-import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.cors.CorsUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -78,15 +78,18 @@ public class SecurityConfig {
     }
 
     // Any site may read the public API from a browser. No credentials, so the session cookie is never sent
-    // cross-origin and other sites only see what an anonymous visitor sees. Writes stay same-origin
+    // cross-origin and other sites only see what an anonymous visitor sees.
+    // Only reads and preflights get these rules. Behind nginx the backend sees plain http, so the site's own
+    // writes (Origin: https://...) look cross-origin, and Spring would refuse them for not being a GET
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(List.of("*"));
         config.setAllowedMethods(List.of("GET"));
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/api/**", config);
-        return source;
+        config.setAllowedHeaders(List.of("*"));
+        return request -> request.getRequestURI().startsWith("/api/")
+                && (HttpMethod.GET.matches(request.getMethod()) || CorsUtils.isPreFlightRequest(request))
+                ? config : null;
     }
 
     // Roles come from the player row on every request, not from sign-in, so admin is granted or revoked straight away
